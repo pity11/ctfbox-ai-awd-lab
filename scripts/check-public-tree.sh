@@ -6,7 +6,9 @@ cd "$(git rev-parse --show-toplevel)"
 bad=0
 publishable_files=()
 while IFS= read -r -d '' file; do
-    publishable_files+=("$file")
+    if [[ -f "$file" ]]; then
+        publishable_files+=("$file")
+    fi
 done < <(git ls-files -z --cached --others --exclude-standard)
 
 for path in \
