@@ -1,123 +1,86 @@
-# CTFBox
+# CTFBox AI AWD Lab
 
-An Open Attack/Defense Infrastructure Simulation Tool - based on containers
+一个面向个人和小型团队的 Attack/Defense（AWD）训练环境：一支真人队伍对抗三支由 OpenAI-compatible API 驱动的虚拟队伍。
 
-<img width="1221" alt="Screenshot 2025-04-29 alle 9 22 05 AM" src="https://github.com/user-attachments/assets/29d8ff13-8523-4c8a-87dc-bf8931c0f490" />
+本项目是 [domysh/CTFBox](https://github.com/domysh/CTFBox) 的派生版本，当前基于上游提交 `ab08f4a`。CTFBox 本身最初派生自 [OASIS](https://github.com/TheRomanXpl0it/Oasis)。本仓库保留上游的 AGPL-3.0 许可证和署名，不是从零开发的独立赛事平台。
 
-You can see a demo [here](https://ctfbox.domy.sh)
+> 仅用于你拥有或明确获准使用的隔离训练网络。示例服务故意包含漏洞，不要部署到公网，也不要把不可信选手直接放到承载重要业务的宿主机上。
 
-The infrastruture has the same model of <a href="https://ad.cyberchallenge.it/rules">CyberChallenge A/D infrastructure</a> created by <a href="https://cybersecnatlab.it/">CINI Cybersecurity National Lab</a>: also the rules and the network schema are taken from there.
+## 它能模拟什么
 
-## Introduction
-CTFBox is an open-source project designed to provide a simple infrastructure for attack and defense simulations. It facilitates cybersecurity training and testing through various components and services.
+- Gameserver 按 Tick 生成、写入、读取和验证动态 Flag；
+- 服务可用性（SLA）、攻击得分、Flag 过期和排行榜；
+- 四支相互隔离的 Incus 虚拟队伍及 WireGuard 比赛网络；
+- `freeze`、`lock`、`unlock` 三种比赛网络阶段；
+- 示例 Web、Pwn 服务及其 Checker；
+- Team 1 由真人操作，Team 2～4 可由三种不同策略的 LLM Bot 操作。
 
-The project was initially started as a fork of [OASIS](https://github.com/TheRomanXpl0it/Oasis).
+它不是完整复刻真实赛场：虚拟对手仍受模型能力、提示词和工具边界限制，默认也不包含流量回放、WAF 管理台或真人临场策略变化。
 
-## Installation
-To install and set up the CTFBox project, follow these steps:
+## 推荐环境
 
-Clone the repository:
+- x86_64 Ubuntu 22.04/24.04 虚拟机或独立主机；
+- Docker Engine 与 Docker Compose Plugin；
+- Python 3.10+；
+- 最低 4 vCPU、8 GB RAM、40 GB 磁盘；推荐 8 vCPU、16 GB RAM；
+- 宿主机支持 WireGuard UDP 入站和嵌套容器所需能力。
+
+macOS（包括 Apple Silicon）建议在 Parallels/UTM 中运行一台 x86_64 Ubuntu，再在 Ubuntu 内部署本项目。不要把训练靶场与重要项目放在同一个无隔离宿主环境中。
+
+## 快速开始
 
 ```bash
-git clone https://github.com/domysh/CTFBox
-cd CTFBox
-```
+git clone https://github.com/YOUR_NAME/ctfbox-ai-awd-lab.git
+cd ctfbox-ai-awd-lab
 
-For running CTFBox, you need docker and have correctly installed.
-The default option to run the VMs is using incus (LXD), you don't need to install it, because it will be managed by a CTFBox container that provides an isolated instance.
+cp config.example.json config.json
+# 修改 server_addr、所有 token、资源限制和比赛时间
+$EDITOR config.json
 
-Now you can run CTFBox using the following command:
-
-```bash
 ./run.py start
 ```
 
-You can configure CTFBox using the terminal or using the config editor [here](https://ctfbox.domy.sh/editor) (sources on demo branch).
+常用入口：
 
-NOTE: You can use privileged mode instead of incus, but this is not recommended if the VMs are given to untrusted users. The privileged mode gives access to host functionality to the VMs, and container escape is possible.
-
-
-To connect to the VMs, you need to use one of the wireguard configurations in the wireguard folder.
-
-Instead you can run `python3 run.py compose exec team<team_id> bash` to connect to the VMs.
-
-To manage the game network run:
-
-```bash 
-./run.py compose exec router ctfroute freeze|lock|unlock
+```text
+http://SERVER_IP:8088  Gameserver / 排行榜
+http://SERVER_IP:4040  选手凭据分发
+UDP 55100              WireGuard（由示例配置决定）
 ```
 
-This will be automatically handled by the game server based on the configuration given (start_time, end_time, grace_time customizable from the ctfbox json). For special cases, you can use this command.
+生成的 `config.json`、WireGuard 私钥、运行数据和 AI 状态均被 `.gitignore` 排除。不要强制提交这些文件。
 
-- freeze: freeze the network, no one can connect to the VMs (but only to the gameserver)
-- lock: the network is frozen, but now every team can access to their own VM
-- unlock: the network is unlocked, every team can access to every VM
+完整部署、AI Provider、比赛启停和故障排查参见：
 
-Workflow:
-- now() < start_time - grace_time: the network is frozen
-- start_time - grace_time < now() < start_time: the network is locked (player can access to their own VM)
-- start_time < now() < end_time: the network is unlocked (player can access to every VM)
-- now() > end_time: the network is locked and the game is finished (players can access to their own VM)
+- [部署与配置](docs/DEPLOYMENT.zh-CN.md)
+- [比赛日操作手册](docs/MATCH-GUIDE.zh-CN.md)
+- [AI 虚拟队伍](ai-bots/README.md)
+- [安全与公开发布检查](SECURITY.md)
 
-## Configuration
+## 无 AI 模式
 
-If you want generate the CTFBox json config, edit it and after start CTFBox run:
+AI Bot 是独立扩展，不启用它时 CTFBox 仍可正常运行。Team 2～4 会作为静态目标队伍：Checker 继续维护它们的 Flag 和 SLA，但它们不会主动攻击或修补。
 
-```bash
-./run.py start -C
-```
+## 项目改动
 
-This will generate the config only, you can start ctfbox later
+相对上游，本分支主要增加：
 
-To stop and reset competition run:
+- 三支受边界约束的 LLM AWD Bot；
+- 适合国内网络环境的镜像源、npm、PyPI、APT 和 Go Proxy 调整；
+- Docker-in-Incus 的 `vfs` 存储适配；
+- 单人四队训练配置模板和中文操作文档。
 
-```bash
-./run.py stop
-./run.py clear # This will reset the gameserver db, and all generated data + wg configs
-```
+## 许可证与署名
 
-Before run the competition, you can customize additional settings in the `config.json` file:
+本项目依照 [GNU Affero General Public License v3.0](LICENSE) 发布。修改并通过网络向用户提供该软件时，请遵守 AGPL-3.0 对应源代码提供义务，并保留上游作者与项目来源说明。
 
-- `wireguard_port`: The port for WireGuard connections.
-- `dns`: The DNS server to be used internally in the network.
-- `wireguard_profiles`: The number of WireGuard profiles to be created for each team.
-- `max_vm_cpus`: The maximum number of CPUs allocated to each VM.
-- `max_vm_mem`: The maximum amount of memory allocated to each VM.
-- `max_disk_size`: The maximum disk size for each VM (e.g., "30G"). (enable_disk_limit must be true, otherwise it has no effect)
-- `enable_disk_limit`: Enable disk size limitations for VMs (requires XFS filesystem).
-- `gameserver_token`: The token used for the game server. (It's also the password login for the credential server)
-- `gameserver_exposed_port`: The port on which the game server will be exposed.
-- `credential_server`: The address of the credential server (null if deactivated).
-- `flag_expire_ticks`: The number of ticks after which a flag expires.
-- `initial_service_score`: The initial score for each service.
-- `max_flags_per_request`: The maximum number of flags that can be submitted in a single request.
-- `start_time`: The start time of the competition (can be null of an string with the ISO format).
-- `end_time`: The end time of the competition (can be null of an string with the ISO format).
-- `grace_time`: The grace time for the competition (in seconds), if start time is not specified it will be now()+grace_time.
-- `submission_timeout`: The timeout for flag submissions in seconds.
-- `server_addr`: The public address of the server (used for the wireguard config).
-- `network_limit_bandwidth`: The bandwidth limit for each server (e.g., "20mbit").
-- `vm-mode`: The mode for running the VMs (e.g., "incus", "privileged" or "none").
-- `debug`: Enable debug mode for the game server.
-- `tick_time`: The time in seconds for each tick.
-- `teams`: A list of teams with their respective configurations:
-  - `id`: The ID of the team.
-  - `name`: The name of the team.
-  - `token`: The token for the team (used for flag submission and server password).
-  - `nop`: True if the team is marked as NOP team (will not have a wireguard access server).
-  - `image`: (Optional) The image used by the team for the scoreboard (more images can be added in the frontend).
+修改说明与来源另见 [NOTICE](NOTICE)。
 
-## Credential Service
+上游与设计参考：
 
-You can also give wireguard profile, password and ip to each team member using a credential distribution service enabling it in the config, that will read pins (generated in router/team\<id\>/pins.json) that can be used to access the competition. The web-platform will require a PIN to login and access to download the wireguard profile and on the team token. Admins can access and read PIN on /admin page, logging-in with the gameserver token.
+- [domysh/CTFBox](https://github.com/domysh/CTFBox)
+- [TheRomanXpl0it/Oasis](https://github.com/TheRomanXpl0it/Oasis)
+- [CyberChallenge A/D rules](https://ad.cyberchallenge.it/rules)
+- [CINI Cybersecurity National Lab](https://cybersecnatlab.it/)
 
-## Features
-- Attack and Defense Simulations: Simulate various cybersecurity attack and defense scenarios.
-- Multiple Services: Includes services like Notes and Polls with checkers and exploits for each.
-- Infrastructure Setup: Uses Docker Compose for easy setup and management of the infrastructure.
-- Extensible: Easily add new services, checkers, and exploits.
-
-## Credits
-
-- https://github.com/cmspam/incus-docker/ For the incus docker setup
-- https://ad.cyberchallenge.it/rules for the rules and the infrastructure design
+本软件不提供任何担保，详见 AGPL-3.0。

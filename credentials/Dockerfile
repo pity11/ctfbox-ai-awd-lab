@@ -1,11 +1,10 @@
-FROM oven/bun AS frontend
+FROM public.ecr.aws/docker/library/node:22 AS frontend
 
 WORKDIR /app
 COPY frontend/package.json ./
-COPY frontend/bun.lock ./
-RUN bun i
+RUN npm install
 COPY frontend/ .
-RUN bun run build
+RUN npm run build
 
 
 FROM public.ecr.aws/docker/library/python:3.12-slim

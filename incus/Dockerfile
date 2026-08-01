@@ -1,5 +1,5 @@
 # Use the official Debian Bookworm base image
-FROM debian:stable-slim
+FROM public.ecr.aws/docker/library/debian:stable-slim
 
 # Set environment variables
 ENV PATH="/opt/incus/bin/:${PATH}" \
@@ -16,7 +16,8 @@ RUN echo "#!/bin/bash" > /sbin/systemctl && \
     echo "exit 0" >> /sbin/systemctl && \
     chmod +x /sbin/systemctl
 # Install curl so we can install the keyring.
-RUN echo "deb http://deb.debian.org/debian $(. /etc/os-release && echo ${VERSION_CODENAME}) contrib" >> /etc/apt/sources.list && \
+RUN sed -i 's|http://deb.debian.org/debian-security|http://mirrors.tuna.tsinghua.edu.cn/debian-security|g; s|http://deb.debian.org/debian|http://mirrors.tuna.tsinghua.edu.cn/debian|g' /etc/apt/sources.list.d/debian.sources && \
+    echo "deb http://mirrors.tuna.tsinghua.edu.cn/debian $(. /etc/os-release && echo ${VERSION_CODENAME}) contrib" >> /etc/apt/sources.list && \
     apt-get update && \
     apt-get install --no-install-recommends -y curl ca-certificates && \
     mkdir -p /etc/apt/keyrings/ && \

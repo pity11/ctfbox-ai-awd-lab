@@ -1,0 +1,18 @@
+[Unit]
+Description=CTFBox AI opponent teams
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/ctfbox-lab/ai-bots
+EnvironmentFile=/etc/ctfbox-ai-bots/provider.env
+ExecStart=/usr/bin/python3 /opt/ctfbox-lab/ai-bots/runner.py --config /opt/ctfbox-lab/ai-bots/config.json
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=20
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

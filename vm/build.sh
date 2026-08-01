@@ -1,3 +1,9 @@
+for apt_source in /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources; do
+    if [[ -f "$apt_source" ]]; then
+        sed -i 's|http://archive.ubuntu.com/ubuntu|http://mirrors.tuna.tsinghua.edu.cn/ubuntu|g; s|http://security.ubuntu.com/ubuntu|http://mirrors.tuna.tsinghua.edu.cn/ubuntu|g' "$apt_source"
+    fi
+done
+
 apt-get update || exit 1
 apt-get -y upgrade || exit 1
 
@@ -7,13 +13,17 @@ apt-get install -y \
     systemd systemd-sysv libsystemd0 ca-certificates dbus iptables \
     iproute2 kmod locales sudo udev curl openssh-server wireguard \
     iproute2 vim nano tcpdump iputils-ping python3-pip python3-venv screen \
-    netcat-openbsd btop htop neovim nano curl git wget unzip zip traceroute \
-    net-tools binfmt-support qemu-user-static || exit 1
+    netcat-openbsd btop htop curl git wget unzip zip traceroute net-tools \
+    docker.io docker-compose-v2 || exit 1
 
-curl -fsSL https://get.docker.com -o get-docker.sh || exit 1
-sh get-docker.sh || exit 1
-rm get-docker.sh || exit 1
 apt-get update || exit 1
+
+mkdir -p /etc/docker || exit 1
+printf '%s\n' \
+    '{' \
+    '  "storage-driver": "vfs"' \
+    '}' > /etc/docker/daemon.json || exit 1
+systemctl restart docker || exit 1
 
 mkdir /var/run/sshd || exit 1
 sed -i 's/#PermitRootLogin prohibit-password/PermitRootLogin yes/' /etc/ssh/sshd_config || exit 1

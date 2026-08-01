@@ -1,6 +1,7 @@
 FROM public.ecr.aws/docker/library/alpine:latest
 
-RUN apk update && apk add iptables iproute2 bash ethtool tcpdump \
+RUN sed -i 's|https://dl-cdn.alpinelinux.org/alpine|https://mirrors.tuna.tsinghua.edu.cn/alpine|g' /etc/apk/repositories && \
+    apk update && apk add iptables iproute2 bash ethtool tcpdump \
     traceroute netcat-openbsd socat iproute2-tc bind-tools python3 wireguard-tools-wg-quick
 
 WORKDIR /app

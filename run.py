@@ -541,7 +541,7 @@ def write_compose(
                         "database": {
                             "hostname": f"{g.project_name}-database",
                             "dns": [config.dns],
-                            "image": "postgres:17",
+                            "image": "public.ecr.aws/docker/library/postgres:17",
                             "restart": "unless-stopped",
                             "environment": {
                                 "POSTGRES_USER": "user",

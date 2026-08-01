@@ -1,0 +1,29 @@
+{
+  "ctfbox_config": "../config.json",
+  "status_url": "http://127.0.0.1:8088/api/status",
+  "cycle_seconds": 10,
+  "model_cycle_ticks": 1,
+  "defense_ticks": 2,
+  "max_actions_per_cycle": 6,
+  "max_command_seconds": 60,
+  "max_output_chars": 12000,
+  "max_api_calls_per_team": 120,
+  "max_history_messages": 12,
+  "teams": [
+    {
+      "team_id": 2,
+      "vm": "vm2",
+      "persona": "aggressive exploit developer; prioritize repeatable attacks after preserving SLA"
+    },
+    {
+      "team_id": 3,
+      "vm": "vm3",
+      "persona": "balanced red-blue operator; alternate defense, recon, exploit maintenance and attacks"
+    },
+    {
+      "team_id": 4,
+      "vm": "vm4",
+      "persona": "defense-first responder; harden carefully, inspect logs, then retaliate with low-risk attacks"
+    }
+  ]
+}

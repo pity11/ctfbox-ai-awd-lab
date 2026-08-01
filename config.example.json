@@ -1,0 +1,53 @@
+{
+  "gameserver_token": "CHANGE-ME-admin-long-random-token",
+  "server_addr": "192.0.2.10",
+  "wireguard_port": 55100,
+  "wireguard_profiles": 2,
+  "dns": "1.1.1.1",
+  "tick_time": 90,
+  "flag_expire_ticks": 5,
+  "initial_service_score": 5000,
+  "max_flags_per_request": 3000,
+  "submission_timeout": 0.03,
+  "network_limit_bandwidth": "50mbit",
+  "max_vm_cpus": "2",
+  "max_vm_mem": "3G",
+  "max_disk_size": "20G",
+  "teams": [
+    {
+      "id": 1,
+      "name": "Human-Team",
+      "token": "CHANGE-ME-team1-long-random-token",
+      "nop": false,
+      "image": ""
+    },
+    {
+      "id": 2,
+      "name": "AI-Aggressive",
+      "token": "CHANGE-ME-team2-long-random-token",
+      "nop": false,
+      "image": ""
+    },
+    {
+      "id": 3,
+      "name": "AI-Balanced",
+      "token": "CHANGE-ME-team3-long-random-token",
+      "nop": false,
+      "image": ""
+    },
+    {
+      "id": 4,
+      "name": "AI-Defense",
+      "token": "CHANGE-ME-team4-long-random-token",
+      "nop": false,
+      "image": ""
+    }
+  ],
+  "vm_mode": "incus",
+  "start_time": null,
+  "end_time": null,
+  "gameserver_exposed_port": "8088",
+  "credential_server": "4040",
+  "debug": false,
+  "grace_time": 0
+}

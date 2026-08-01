@@ -1,0 +1,17 @@
+CTFBox AI AWD Lab
+=================
+
+This repository is a modified version of domysh/CTFBox:
+https://github.com/domysh/CTFBox
+
+The upstream project states that it was initially forked from OASIS:
+https://github.com/TheRomanXpl0it/Oasis
+
+Modifications made for this derivative project include LLM-driven simulated
+teams, single-player four-team examples, build adaptations for constrained
+network environments, Docker-in-Incus storage changes, and Chinese operating
+documentation. These modifications were prepared in 2026.
+
+The project is distributed under the GNU Affero General Public License,
+version 3. See LICENSE for the complete license text. This notice does not
+replace or restrict the license, upstream credits, or copyright notices.
