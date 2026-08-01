@@ -30,7 +30,7 @@ macOS（包括 Apple Silicon）建议在 Parallels/UTM 中运行一台 x86_64 Ub
 ## 快速开始
 
 ```bash
-git clone https://github.com/YOUR_NAME/ctfbox-ai-awd-lab.git
+git clone https://github.com/pity11/ctfbox-ai-awd-lab.git
 cd ctfbox-ai-awd-lab
 
 cp config.example.json config.json
