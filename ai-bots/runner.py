@@ -68,6 +68,10 @@ class RunnerConfig:
     cycle_seconds: int
     model_cycle_ticks: int
     defense_ticks: int
+    deterministic_attacks: bool
+    deterministic_attack_start_tick: int
+    deterministic_exploit: Path
+    deterministic_timeout_seconds: int
     max_actions_per_cycle: int
     max_command_seconds: int
     max_output_chars: int
@@ -84,7 +88,13 @@ class RunnerConfig:
             status_url=raw.get("status_url", "http://127.0.0.1:8088/api/status"),
             cycle_seconds=int(raw.get("cycle_seconds", 10)),
             model_cycle_ticks=int(raw.get("model_cycle_ticks", 1)),
-            defense_ticks=int(raw.get("defense_ticks", 2)),
+            defense_ticks=int(raw.get("defense_ticks", 0)),
+            deterministic_attacks=bool(raw.get("deterministic_attacks", True)),
+            deterministic_attack_start_tick=int(raw.get("deterministic_attack_start_tick", 0)),
+            deterministic_exploit=(
+                path.parent / raw.get("deterministic_exploit", "baseline_exploits.py")
+            ).resolve(),
+            deterministic_timeout_seconds=int(raw.get("deterministic_timeout_seconds", 45)),
             max_actions_per_cycle=int(raw.get("max_actions_per_cycle", 6)),
             max_command_seconds=int(raw.get("max_command_seconds", 60)),
             max_output_chars=int(raw.get("max_output_chars", 12000)),
@@ -147,6 +157,8 @@ class CTFBoxRuntime:
         self.logger = logger
         ctf_config = json.loads(config.ctfbox_config.read_text())
         self.team_tokens = {int(team["id"]): str(team["token"]) for team in ctf_config["teams"]}
+        self.team_ids = tuple(sorted(self.team_tokens))
+        self._installed_baseline: set[int] = set()
 
     def status(self) -> dict[str, Any] | None:
         try:
@@ -154,6 +166,14 @@ class CTFBoxRuntime:
                 return json.load(response)
         except (OSError, urllib.error.URLError, json.JSONDecodeError):
             return None
+
+    def flag_ids(self) -> dict[str, Any]:
+        base_url = self.config.status_url.removesuffix("/api/status")
+        with urllib.request.urlopen(f"{base_url}/flagIds", timeout=5) as response:
+            result = json.load(response)
+        if not isinstance(result, dict):
+            raise ValueError("flag ID response is not an object")
+        return result
 
     def own_exec(self, team: TeamConfig, command: str, phase: str) -> dict[str, Any]:
         allowed, reason = CommandPolicy(team.team_id, phase).validate(command)
@@ -222,13 +242,129 @@ class CTFBoxRuntime:
                 check=False,
             )
             output = (completed.stdout + completed.stderr)[-self.config.max_output_chars :]
+            statuses: dict[str, int] = {}
+            try:
+                response_data = json.loads(completed.stdout)
+                if isinstance(response_data, list):
+                    for item in response_data:
+                        if isinstance(item, dict):
+                            status = str(item.get("status", "UNKNOWN"))
+                            statuses[status] = statuses.get(status, 0) + 1
+            except json.JSONDecodeError:
+                pass
             return {
                 "ok": completed.returncode == 0,
                 "submitted": len(valid_flags),
-                "output": output,
+                "statuses": statuses,
+                "response_chars": len(output),
             }
         except subprocess.TimeoutExpired:
             return {"ok": False, "timeout": True, "reason": "flag submission timeout"}
+
+    def _install_baseline_exploit(self, team: TeamConfig) -> None:
+        if team.team_id in self._installed_baseline:
+            return
+        source = self.config.deterministic_exploit.read_text(encoding="utf-8")
+        argv = [
+            "docker",
+            "exec",
+            "-i",
+            "ctfbox-incus-1",
+            "incus",
+            "exec",
+            team.vm,
+            "--",
+            "bash",
+            "-lc",
+            "install -d -m 0700 /root/ai-bot && "
+            "cat > /root/ai-bot/baseline_exploits.py && "
+            "chmod 0700 /root/ai-bot/baseline_exploits.py",
+        ]
+        completed = subprocess.run(
+            argv,
+            input=source,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        if completed.returncode != 0:
+            raise RuntimeError("failed to install baseline exploit in team VM")
+        self._installed_baseline.add(team.team_id)
+
+    def deterministic_attack(self, team: TeamConfig) -> dict[str, Any]:
+        self._install_baseline_exploit(team)
+        all_ids = self.flag_ids()
+        flags: list[str] = []
+        target_summaries: list[dict[str, Any]] = []
+
+        for target_id in self.team_ids:
+            if target_id == team.team_id:
+                continue
+            target_ids: dict[str, Any] = {}
+            for service, service_data in all_ids.items():
+                if isinstance(service_data, dict) and str(target_id) in service_data:
+                    target_ids[str(service)] = service_data[str(target_id)]
+            if not target_ids:
+                continue
+
+            argv = [
+                "docker",
+                "exec",
+                "-i",
+                "ctfbox-incus-1",
+                "incus",
+                "exec",
+                team.vm,
+                "--",
+                "python3",
+                "/root/ai-bot/baseline_exploits.py",
+                "--target",
+                f"10.60.{target_id}.1",
+            ]
+            try:
+                completed = subprocess.run(
+                    argv,
+                    input=json.dumps({"flag_ids": target_ids}),
+                    capture_output=True,
+                    text=True,
+                    timeout=self.config.deterministic_timeout_seconds,
+                    check=False,
+                )
+                parsed_raw = json.loads(completed.stdout.strip().splitlines()[-1])
+                parsed = parsed_raw if isinstance(parsed_raw, dict) else {}
+                found = parsed.get("flags", [])
+                valid = [str(flag) for flag in found if FLAG_RE.fullmatch(str(flag))]
+                flags.extend(valid)
+                target_summaries.append(
+                    {
+                        "target_team": target_id,
+                        "ok": completed.returncode == 0 and bool(parsed.get("ok", False)),
+                        "flags_found": len(valid),
+                        "attempts": parsed.get("attempts", {}),
+                        "errors": parsed.get("errors", {}),
+                    }
+                )
+            except (subprocess.TimeoutExpired, json.JSONDecodeError, IndexError) as exc:
+                target_summaries.append(
+                    {
+                        "target_team": target_id,
+                        "ok": False,
+                        "flags_found": 0,
+                        "error": type(exc).__name__,
+                    }
+                )
+
+        unique_flags = list(dict.fromkeys(flags))
+        submission = self.submit_flags(team, unique_flags) if unique_flags else {
+            "ok": False,
+            "reason": "no flags recovered",
+        }
+        return {
+            "targets": target_summaries,
+            "flags_found": len(unique_flags),
+            "submission": submission,
+        }
 
     def observe(self, team: TeamConfig, initial: bool) -> str:
         command = (
@@ -370,10 +506,40 @@ class BotRunner:
         phase = "defense" if current_round < self.config.defense_ticks else "attack"
         state = BotState(self.root / "state", team, match_start)
 
-        if current_round == state.last_round or current_round % self.config.model_cycle_ticks != 0:
+        if current_round == state.last_round:
+            return
+
+        if (
+            not self.dry_run
+            and self.config.deterministic_attacks
+            and current_round >= self.config.deterministic_attack_start_tick
+        ):
+            try:
+                baseline_result = await asyncio.to_thread(self.runtime.deterministic_attack, team)
+                self.logger.emit(
+                    team.team_id,
+                    "baseline_attack",
+                    round=current_round,
+                    flags_found=baseline_result["flags_found"],
+                    targets=baseline_result["targets"],
+                    submission=baseline_result["submission"],
+                )
+            except Exception as exc:
+                self.logger.emit(
+                    team.team_id,
+                    "baseline_error",
+                    round=current_round,
+                    error=str(exc)[:300],
+                )
+
+        if current_round % self.config.model_cycle_ticks != 0:
+            state.last_round = current_round
+            state.save(self.config.max_history_messages)
             return
         if state.calls >= self.config.max_api_calls_per_team:
             self.logger.emit(team.team_id, "budget_exhausted", calls=state.calls)
+            state.last_round = current_round
+            state.save(self.config.max_history_messages)
             return
 
         observation = self.runtime.observe(team, initial=state.calls == 0)
@@ -483,8 +649,12 @@ class BotRunner:
                 "marker": "BOT_PREFLIGHT_OK" in str(result.get("output", "")),
             }
         return {
-            "ok": all(item["ok"] and item["marker"] for item in teams.values()),
+            "ok": (
+                all(item["ok"] and item["marker"] for item in teams.values())
+                and self.config.deterministic_exploit.is_file()
+            ),
             "gameserver_running": self.runtime.status() is not None,
+            "baseline_exploit_present": self.config.deterministic_exploit.is_file(),
             "teams": teams,
         }
 

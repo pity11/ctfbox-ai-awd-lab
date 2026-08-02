@@ -2,12 +2,26 @@
 
 下面的顺序适合“一名真人 + 三支 AI 队伍”的本地模拟赛。
 
-## 赛前检查（不会开始计时）
+## 推荐赛制
+
+默认单人训练参数：
+
+```text
+Grace Period：60 分钟
+正式攻防：180 分钟
+Tick：5 分钟
+Flag 有效期：4 Tick（20 分钟）
+AI：Grace 期间不行动，正式开赛后确定性攻击 + LLM 自主行为
+```
+
+Grace Period 是真正的赛前审计阶段；Tick 只是 Checker、Flag 和计分周期，不要求每个 Tick 结束后停止攻击。正式攻防期间可以随时继续修补。
+
+## 赛前检查
 
 1. 确认 CTFBox 基础容器和四个 VM 正常；
 2. 确认 Team 1 WireGuard 可以连接；
 3. 将网络保持在 `lock`，让真人只能访问己方服务；
-4. 保持 Gameserver 和 `ctfbox-ai-bots.service` 停止；
+4. 在设定时间并重置数据库前，保持 Gameserver 和 `ctfbox-ai-bots.service` 停止；
 5. 运行 AI Bot `--preflight`，它只检查 VM 边界，不调用模型；
 6. 确认所有服务的 Checker 在基线状态下可通过；
 7. 清空上一场 Bot 状态，恢复四队干净快照或重新创建环境。
@@ -19,7 +33,7 @@ cd /opt/ctfbox-lab/ai-bots
 python3 runner.py --config config.json --preflight
 ```
 
-## 正式开赛
+## 进入 Grace Period
 
 建议按以下顺序操作，避免 Bot 在旧轮次或脏环境中提前行动：
 
@@ -27,18 +41,19 @@ python3 runner.py --config config.json --preflight
 # 1. 确认 AI Bot 尚未运行
 sudo systemctl stop ctfbox-ai-bots.service
 
-# 2. 启动或重置 CTFBox Gameserver，观察第 0 轮 Checker 正常
+# 2. 写入未来 60 分钟后的统一开赛时间和 3 小时结束时间
 cd /opt/ctfbox-lab
+python3 scripts/schedule_match.py --config config.json --write
+
+# 3. 恢复干净快照并清空上一场计分数据后，启动 Gameserver
+#    Gameserver 会保持网络 lock，直到 Grace Period 结束
 ./run.py start
 
-# 3. 开放队伍间比赛网络
-./run.py compose exec router ctfroute unlock
-
-# 4. 启动三支 AI 对手
+# 4. AI 可以提前启动；current_round=-1 时不会调用模型或攻击
 sudo systemctl start ctfbox-ai-bots.service
 ```
 
-此后 Gameserver 每 `tick_time` 秒推进一轮，轮换 Flag 并计算 SLA。AI Bot 默认前两轮只防守，从第 2 轮开始允许攻击其他实验队伍。
+Grace 期间选手只能访问己方 Vulnbox，Checker 不计分，AI Runner 因 `current_round=-1` 保持等待。到达 `start_time` 后，CTFBox 自动 `unlock`，开始第 0 Tick；第 0 Tick 完成并公开 Flag ID 后，确定性攻击器和 LLM 开始攻击。
 
 ## 真人队伍每轮要做什么
 
@@ -102,7 +117,7 @@ cd /opt/ctfbox-lab
 ./run.py compose exec router ctfroute lock
 ```
 
-仅停止 AI Bot 不会停止 Tick；如果要冻结计分，还需停止 Gameserver。恢复时应先确认当前轮次和网络阶段，再启动 Bot。
+仅停止 AI Bot 不会停止 Tick；停止 Gameserver 也不能真正冻结墙上时钟，因为 CTFBox 会根据 `start_time` 计算轮次。中途暂停后，推荐结束本场并重新调度一场新比赛，不要直接恢复旧时间线。
 
 ## 结束比赛
 
@@ -126,6 +141,8 @@ cd /opt/ctfbox-lab/ai-bots
 
 - CTFBox 四队、三个 Checker 计分项和第 0 轮基线已经验证；
 - AI Runner 单元测试、VM 边界预检和 Provider 最小响应测试已经验证；
-- 完整的“模型决策 → 执行攻击 → 获取 Flag → 提交计分”比赛链路应在正式开赛前用隔离测试轮再验证一次。
+- 三个内置服务的“公开 Flag ID → 确定性攻击 → 提取正确 Flag”链路已经通过暂停态集成验证；
+- Flag 提交与真实扣分必须在 Gameserver 正式运行时验证，不能在暂停态伪造；
+- LLM 仍然属于非确定性增强层，不作为保证攻击发生的唯一机制。
 
 这项说明必须保留：Provider 能返回合法 JSON，不等于模型一定能稳定发现并利用所有漏洞。

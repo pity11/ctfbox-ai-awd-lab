@@ -4,8 +4,8 @@
   "wireguard_port": 55100,
   "wireguard_profiles": 2,
   "dns": "1.1.1.1",
-  "tick_time": 90,
-  "flag_expire_ticks": 5,
+  "tick_time": 300,
+  "flag_expire_ticks": 4,
   "initial_service_score": 5000,
   "max_flags_per_request": 3000,
   "submission_timeout": 0.03,
@@ -49,5 +49,5 @@
   "gameserver_exposed_port": "8088",
   "credential_server": "4040",
   "debug": false,
-  "grace_time": 0
+  "grace_time": 3600
 }

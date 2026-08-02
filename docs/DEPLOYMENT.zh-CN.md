@@ -25,8 +25,8 @@ cp config.example.json config.json
 - `server_addr`：参赛电脑能够访问的 Ubuntu 地址，不能保留示例地址 `192.0.2.10`；
 - `gameserver_token`：管理凭据，使用随机长字符串；
 - `teams[].token`：每队各自不同的随机长字符串；
-- `tick_time`：一轮长度，初次体验推荐 90 秒；
-- `flag_expire_ticks`：Flag 有效轮数，推荐 5；
+- `tick_time`：底层 Checker/计分 Tick，单人训练推荐 300 秒；
+- `flag_expire_ticks`：Flag 有效轮数，单人训练推荐 4，即有效 20 分钟；
 - `start_time`、`end_time`：正式比赛可以使用 ISO 时间；熟悉环境时保持 `null`，由人工控制 Gameserver；
 - `max_vm_cpus`、`max_vm_mem`：根据主机资源调整。
 
@@ -90,6 +90,24 @@ http://SERVER_IP:4040
 - `unlock`：允许访问其他队伍，正式攻防开始。
 
 配置了 `start_time`、`end_time` 和 `grace_time` 后，Gameserver 会按时间自动切换网络阶段。
+
+推荐使用调度脚本生成统一时间，避免手写时区或暂停后跳轮：
+
+```bash
+# 只预览，不修改配置
+python3 scripts/schedule_match.py --config config.json
+
+# 写入：60 分钟 Grace、180 分钟正式攻防、5 分钟 Tick、Flag 有效 4 Tick
+python3 scripts/schedule_match.py \
+  --config config.json \
+  --grace-minutes 60 \
+  --duration-minutes 180 \
+  --tick-seconds 300 \
+  --flag-expire-ticks 4 \
+  --write
+```
+
+脚本只输出比赛时间和非敏感参数，不输出队伍 Token。正式启动前必须配合全新计分数据库；不要对进行中的比赛改写时间。
 
 ## 6. 停止与清理
 

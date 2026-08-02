@@ -4,6 +4,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 
 MODULE_PATH = Path(__file__).parents[1] / "runner.py"
@@ -54,6 +56,25 @@ class SecretBoundaryTests(unittest.TestCase):
             path.write_text(json.dumps({"match_start": "old", "calls": 9, "messages": []}))
             state = runner.BotState(root, runner.TeamConfig(2, "vm2", "test"), "new")
             self.assertEqual(state.calls, 0)
+
+
+class SubmissionTests(unittest.TestCase):
+    def test_submission_result_does_not_return_raw_flags(self):
+        runtime = object.__new__(runner.CTFBoxRuntime)
+        runtime.config = SimpleNamespace(max_output_chars=12000)
+        runtime.team_tokens = {2: "example-team-token"}
+        response = json.dumps(
+            [{"flag": "A" * 31 + "=", "status": "ACCEPTED", "msg": "accepted"}]
+        )
+        completed = SimpleNamespace(returncode=0, stdout=response, stderr="")
+        with patch.object(runner.subprocess, "run", return_value=completed) as mocked:
+            result = runtime.submit_flags(
+                runner.TeamConfig(2, "vm2", "test"),
+                ["A" * 31 + "="],
+            )
+        self.assertEqual(result["statuses"], {"ACCEPTED": 1})
+        self.assertNotIn("output", result)
+        self.assertNotIn("example-team-token", mocked.call_args.args[0])
 
 
 if __name__ == "__main__":
